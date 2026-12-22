@@ -1,0 +1,10 @@
+__pycache__/
+*.pyc
+.venv/
+venv/
+db.sqlite3
+models/*
+!models/README.md
+media/results/*
+ml/data/processed/*
+!ml/data/processed/.gitkeep

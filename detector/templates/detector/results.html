@@ -1,0 +1,70 @@
+{% extends "detector/base.html" %}
+{% block title %}Evaluation · PromptGuard{% endblock %}
+{% block content %}
+<header class="page-head">
+  <p class="kicker">03 · Evaluation report</p>
+  <h1 class="title">LightGBM, DeBERTa and the hybrid, side by side.</h1>
+  <p class="meta-line">
+    <span>Source <code>python -m ml.evaluate</code></span>
+    {% if summary.generated %}<span>Last run {{ summary.generated }}</span>{% endif %}
+    {% if summary.t_low %}<span>Thresholds {{ summary.t_low }} / {{ summary.t_high }}</span>{% endif %}
+    {% if summary and not summary.deberta_used %}<span class="t-block">DeBERTa not included in last run</span>{% endif %}
+  </p>
+</header>
+
+{% if headline %}
+<section class="figures" aria-label="Key figures">
+  <div class="fig fig-lead">
+    <p class="fig-num">{{ headline.speedup|floatformat:1 }}×</p>
+    <p class="fig-cap">faster than DeBERTa alone<br><span>{{ headline.hybrid_ms|floatformat:0 }} ms vs {{ headline.deberta_ms|floatformat:0 }} ms per prompt</span></p>
+  </div>
+  <div class="fig">
+    <p class="fig-num">{{ headline.accuracy|floatformat:1 }}%</p>
+    <p class="fig-cap">hybrid accuracy<br><span>DeBERTa alone {{ headline.deberta_accuracy|floatformat:1 }}%</span></p>
+  </div>
+  <div class="fig">
+    <p class="fig-num">{{ headline.usage|floatformat:1 }}%</p>
+    <p class="fig-cap">of prompts sent to DeBERTa<br><span>{{ headline.dataset }}</span></p>
+  </div>
+</section>
+{% endif %}
+
+{% if not sections %}
+  <div class="notice">No results yet. Run <code>python -m ml.evaluate</code> (and optionally <code>python -m ml.cross_llm_eval</code>), then refresh this page.</div>
+{% else %}
+<nav class="toc" aria-label="Report sections">
+  {% for s in sections %}<a href="#{{ s.id }}"><span>{{ forloop.counter|stringformat:"02d" }}</span>{{ s.title }}</a>{% endfor %}
+</nav>
+{% endif %}
+
+{% for s in sections %}
+<section class="report" id="{{ s.id }}" aria-labelledby="{{ s.id }}-h">
+  <div class="report-head">
+    <span class="report-n">{{ forloop.counter|stringformat:"02d" }}</span>
+    <div>
+      <h2 id="{{ s.id }}-h">{{ s.title }}</h2>
+      {% if s.desc %}<p>{{ s.desc }}</p>{% endif %}
+    </div>
+  </div>
+  {% for t in s.tables %}
+    <h3 class="label-h">{{ t.name }}</h3>
+    <div class="table-wrap" tabindex="0" role="region" aria-label="{{ s.title }} — {{ t.name }}">
+    <table class="data">
+      <thead><tr>{% for c in t.columns %}<th scope="col" {% if c.num %}class="num"{% endif %}>{{ c.v }}</th>{% endfor %}</tr></thead>
+      <tbody>{% for r in t.rows %}<tr {% if r.hl %}class="is-hl"{% endif %}>{% for c in r.cells %}{% if forloop.first %}<th scope="row">{{ c.v }}</th>{% else %}<td {% if c.num %}class="num"{% endif %}>{{ c.v }}</td>{% endif %}{% endfor %}</tr>{% endfor %}</tbody>
+    </table>
+    </div>
+  {% endfor %}
+  {% if s.images %}
+  <div class="plates">
+    {% for img in s.images %}
+    <figure class="plate">
+      <a href="{{ img.url }}" target="_blank" rel="noopener"><img src="{{ img.url }}" alt="{{ img.caption }} — {{ s.title }}" loading="lazy"></a>
+      <figcaption><span>Fig. {{ forloop.parentloop.counter }}.{{ forloop.counter }}</span> {{ img.caption }}</figcaption>
+    </figure>
+    {% endfor %}
+  </div>
+  {% endif %}
+</section>
+{% endfor %}
+{% endblock %}

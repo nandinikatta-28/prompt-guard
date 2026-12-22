@@ -1,0 +1,30 @@
+{% extends "detector/base.html" %}
+{% block title %}Prompt log · PromptGuard{% endblock %}
+{% block content %}
+<header class="page-head">
+  <p class="kicker">04 · Prompt log</p>
+  <h1 class="title">Every check, as it was recorded.</h1>
+  <p class="meta-line"><span>Last 100 entries</span><span>Stored in SQLite (<code>PromptLog</code>)</span></p>
+</header>
+{% if logs %}
+<div class="table-wrap" tabindex="0" role="region" aria-label="Prompt log">
+  <table class="data log">
+    <thead><tr><th scope="col">Time</th><th scope="col">Prompt</th><th scope="col">Model</th><th scope="col">Decision</th><th scope="col">Path</th><th scope="col" class="num">Detection</th></tr></thead>
+    <tbody>
+    {% for l in logs %}
+      <tr>
+        <td class="mono nowrap muted">{{ l.created_at|date:"d M H:i" }}</td>
+        <th scope="row" class="log-p">{{ l.prompt|truncatechars:110 }}</th>
+        <td class="nowrap">{% if l.target_llm == 'phi3' %}Phi-3-mini{% elif l.target_llm == 'qwen' %}Qwen2.5-1.5B{% else %}{{ l.target_llm }}{% endif %}</td>
+        <td><span class="stamp {% if l.allowed %}is-allow{% else %}is-block{% endif %}">{% if l.allowed %}Allowed{% else %}Blocked{% endif %}</span></td>
+        <td class="muted small">{{ l.detection_path }}</td>
+        <td class="num">{{ l.detection_ms|floatformat:0 }} ms</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% else %}
+<p class="notice">The log is empty. <a href="{% url 'detect' %}">Check your first prompt</a>.</p>
+{% endif %}
+{% endblock %}

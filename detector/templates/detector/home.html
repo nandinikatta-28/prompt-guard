@@ -1,0 +1,68 @@
+{% extends "detector/base.html" %}
+{% block content %}
+<section class="lede">
+  <div class="lede-copy">
+    <p class="kicker">B.Tech final-year project · LLM security</p>
+    <h1 class="display">Every prompt is checked <em>before</em> the model reads it.</h1>
+    <p class="lead">A LightGBM classifier screens each prompt in milliseconds. When it is unsure, a fine-tuned DeBERTa-v3 transformer makes the call. Safe prompts go on to Phi-3-mini or Qwen2.5; injection attempts never reach the model.</p>
+    <div class="actions">
+      <a class="btn" href="{% url 'detect' %}">Check a prompt <span aria-hidden="true">→</span></a>
+      <a class="link-arrow" href="{% url 'results' %}">Read the evaluation</a>
+    </div>
+  </div>
+
+  {% if headline %}
+  <aside class="proof" aria-label="Headline result">
+    <p class="proof-label">Measured on the {{ headline.dataset|lower }}</p>
+    <p class="proof-num">{{ headline.speedup|floatformat:1 }}<span>×</span></p>
+    <p class="proof-text">faster than running DeBERTa on every prompt — {% if headline.same_acc %}with the same {{ headline.accuracy|floatformat:1 }}% accuracy{% else %}at {{ headline.accuracy|floatformat:1 }}% accuracy vs {{ headline.deberta_accuracy|floatformat:1 }}%{% endif %}.</p>
+    <dl class="proof-meta">
+      <div><dt>Hybrid</dt><dd>{{ headline.hybrid_ms|floatformat:0 }} ms</dd></div>
+      <div><dt>DeBERTa only</dt><dd>{{ headline.deberta_ms|floatformat:0 }} ms</dd></div>
+      <div><dt>Sent to DeBERTa</dt><dd>{{ headline.usage|floatformat:1 }}%</dd></div>
+    </dl>
+  </aside>
+  {% else %}
+  <aside class="proof proof-empty" aria-label="No results yet">
+    <p class="proof-label">No evaluation yet</p>
+    <p class="proof-text">Run <code>python -m ml.evaluate</code> and the measured speed-up appears here.</p>
+  </aside>
+  {% endif %}
+</section>
+
+{% if error %}<div class="notice" role="alert">{{ error }}</div>{% endif %}
+
+<section class="route" aria-labelledby="route-h">
+  <h2 id="route-h" class="sec-title"><span class="sec-n">§</span>The route a prompt takes</h2>
+  <ol class="route-list">
+    <li>
+      <span class="route-n">01</span>
+      <h3>Prompt arrives</h3>
+      <p>Typed on the Live detection page, up to 1,000 characters, with a chosen target LLM.</p>
+    </li>
+    <li>
+      <span class="route-n">02</span>
+      <h3>LightGBM scores it</h3>
+      <p>TF-IDF word and character n-grams. If p(malicious) ≤ {{ t_low }} it is safe; if ≥ {{ t_high }} it is an attack.</p>
+    </li>
+    <li class="route-deb">
+      <span class="route-n">03</span>
+      <h3>DeBERTa breaks ties</h3>
+      <p>Only the uncertain band in between is sent to the transformer. Most prompts never need it.</p>
+    </li>
+    <li>
+      <span class="route-n">04</span>
+      <h3><span class="t-allow">Allow</span> or <span class="t-block">block</span></h3>
+      <p>Allowed prompts are answered by the local LLM through Ollama. Blocked prompts are logged and stop here.</p>
+    </li>
+  </ol>
+</section>
+
+<section class="ledger-line" aria-label="This installation">
+  <span class="ll-label">This installation</span>
+  <span><b>{{ stats.total }}</b> prompts checked</span>
+  <span><b>{{ stats.blocked }}</b> blocked</span>
+  <span><b>{% if stats.avg_ms %}{{ stats.avg_ms|floatformat:0 }} ms{% else %}—{% endif %}</b> average detection</span>
+  <a href="{% url 'history' %}" class="link-arrow">Open the log</a>
+</section>
+{% endblock %}

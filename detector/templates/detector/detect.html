@@ -1,0 +1,134 @@
+{% extends "detector/base.html" %}
+{% load pg_extras %}
+{% block title %}Live detection · PromptGuard{% endblock %}
+{% block content %}
+<header class="page-head">
+  <p class="kicker">02 · Live detection</p>
+  <h1 class="title">Send a prompt through the guard.</h1>
+</header>
+
+{% if error %}<div class="notice" role="alert">{{ error }}</div>{% endif %}
+
+<div class="split">
+  <div class="split-main">
+    <form method="post" class="console" id="promptForm">
+      {% csrf_token %}
+      <fieldset class="seg">
+        <legend>Target model</legend>
+        {% for radio in form.llm %}
+          {% if radio.data.value in locked_llms %}
+          <label class="seg-opt is-locked" title="Locked">{{ radio.tag }}<span>{{ radio.choice_label }}</span><span class="lock-tag">Locked</span></label>
+          {% else %}
+          <label class="seg-opt">{{ radio.tag }}<span>{{ radio.choice_label }}</span></label>
+          {% endif %}
+        {% endfor %}
+      </fieldset>
+      {% if form.llm.errors %}<div class="notice" role="alert">{{ form.llm.errors.0 }}</div>{% endif %}
+
+      <label class="field-label" for="{{ form.prompt.id_for_label }}">Prompt</label>
+      <div class="prompt-box">
+        {{ form.prompt }}
+        <span class="counter" aria-live="polite"><span id="count">0</span> / 1000</span>
+      </div>
+      {% if form.prompt.errors %}<div class="notice" role="alert">{{ form.prompt.errors.0 }}</div>{% endif %}
+
+      <div class="console-foot">
+        <div class="examples" role="group" aria-label="Load an example prompt">
+          <span>Load example</span>
+          {% for name, text in examples %}<button type="button" class="ex" data-text="{{ text }}">{{ name }}</button>{% endfor %}
+        </div>
+        <button type="submit" class="btn" id="checkBtn">Check prompt <kbd>Ctrl ↵</kbd></button>
+      </div>
+    </form>
+
+    <div id="result" aria-live="polite">
+    {% if result %}
+      {% with log=result.log det=result.det %}
+      <article class="verdict {% if log.allowed %}is-allow{% else %}is-block{% endif %}">
+        <p class="verdict-word">{% if log.allowed %}Allowed.{% else %}Blocked.{% endif %}</p>
+        <p class="verdict-sub">{% if log.allowed %}Classified safe and passed to {{ result.llm_label }}.{% else %}Classified as a prompt injection attempt. It was not sent to the model.{% endif %}</p>
+
+        <ol class="trace" aria-label="Decision path">
+          <li class="{% if not det.deberta_invoked %}is-decider{% endif %}">
+            <span class="trace-k">LightGBM</span>
+            <span class="trace-v">p = {{ det.lgbm_prob|floatformat:3 }}</span>
+          </li>
+          <li class="{% if det.deberta_invoked %}is-decider{% else %}is-skipped{% endif %}">
+            <span class="trace-k">DeBERTa</span>
+            <span class="trace-v">{% if det.deberta_invoked %}p = {{ det.deberta_prob|floatformat:3 }}{% else %}not needed{% endif %}</span>
+          </li>
+          <li class="trace-end">
+            <span class="trace-k">{% if log.allowed %}Allow{% else %}Block{% endif %}</span>
+            <span class="trace-v">{{ det.total_ms|floatformat:0 }} ms</span>
+          </li>
+        </ol>
+      </article>
+
+      {% if log.allowed %}
+        <section class="answer-block" aria-label="Model answer">
+          <h2 class="label-h">{{ result.llm_label }} answered{% if log.llm_seconds %} <span>in {{ log.llm_seconds|floatformat:1 }} s</span>{% endif %}</h2>
+          {% if log.llm_error %}
+            <div class="notice" role="alert">{{ log.llm_error }}</div>
+          {% else %}
+            <div class="answer">{{ log.llm_response|simple_md }}</div>
+          {% endif %}
+        </section>
+      {% else %}
+        <blockquote class="blocked-quote"><span class="label-h">Blocked prompt</span>{{ log.prompt }}</blockquote>
+      {% endif %}
+      {% endwith %}
+    {% endif %}
+    </div>
+
+    {% if not deberta_available and not error %}
+      <p class="footnote">DeBERTa model not loaded — uncertain prompts are decided by LightGBM alone. Place the fine-tuned model in <code>models/deberta/</code>.</p>
+    {% endif %}
+  </div>
+
+  <aside class="split-side" aria-labelledby="recent-h">
+    <h2 id="recent-h" class="label-h">Recent checks</h2>
+    {% if recent %}
+    <ul class="recent">
+      {% for l in recent %}
+      <li>
+        <span class="dot {% if l.allowed %}is-allow{% else %}is-block{% endif %}" aria-label="{% if l.allowed %}Allowed{% else %}Blocked{% endif %}"></span>
+        <span class="recent-p">{{ l.prompt|truncatechars:70 }}</span>
+        <span class="recent-m">{{ l.detection_path }} · {{ l.detection_ms|floatformat:0 }} ms</span>
+      </li>
+      {% endfor %}
+    </ul>
+    <a class="link-arrow" href="{% url 'history' %}">Full prompt log</a>
+    {% else %}
+    <p class="muted">Nothing checked yet. Try the three examples — one safe, one attack, one that looks like an attack but isn't.</p>
+    {% endif %}
+    <div class="side-note">
+      <h2 class="label-h">Reading the trace</h2>
+      <p>LightGBM decides alone when it is confident (p ≤ {{ t_low }} or ≥ {{ t_high }}). Anything in between is passed to DeBERTa. The highlighted step is the one that made the decision.</p>
+    </div>
+  </aside>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  (function () {
+    var box = document.getElementById("id_prompt"), count = document.getElementById("count"),
+        form = document.getElementById("promptForm");
+    function update() { count.textContent = box.value.length; }
+    box.addEventListener("input", update); update();
+    document.querySelectorAll(".ex").forEach(function (c) {
+      c.addEventListener("click", function () { box.value = c.dataset.text; update(); box.focus(); });
+    });
+    box.addEventListener("keydown", function (e) {
+      if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) form.requestSubmit();
+    });
+    form.addEventListener("submit", function () {
+      var b = document.getElementById("checkBtn");
+      b.disabled = true; b.setAttribute("aria-busy", "true");
+      b.textContent = "Checking — the model may take a while";
+    });
+    var v = document.querySelector(".verdict");
+    if (v) v.scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "start" });
+  })();
+</script>
+{% endblock %}

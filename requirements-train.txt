@@ -1,0 +1,4 @@
+# Extra packages for preparing data and fine-tuning DeBERTa (use on Google Colab)
+-r requirements.txt
+datasets>=2.18
+accelerate>=0.30
